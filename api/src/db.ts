@@ -9,6 +9,8 @@ export function crearBaseDeDatos(ruta = ':memory:'): DatabaseSync {
   const db = new DatabaseSync(ruta);
 
   db.exec(`
+    PRAGMA foreign_keys = ON;
+
     CREATE TABLE IF NOT EXISTS productos (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       cooperativa_id INTEGER NOT NULL,
@@ -17,6 +19,26 @@ export function crearBaseDeDatos(ruta = ':memory:'): DatabaseSync {
       stock INTEGER NOT NULL,
       costo_interno INTEGER NOT NULL DEFAULT 0,
       notas_privadas TEXT NOT NULL DEFAULT ''
+    );
+
+    CREATE TABLE IF NOT EXISTS pedidos (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      cooperativa_id INTEGER NOT NULL,
+      cliente_nombre TEXT NOT NULL,
+      cliente_contacto TEXT NOT NULL,
+      estado TEXT NOT NULL DEFAULT 'recibido'
+        CHECK (estado IN ('recibido', 'preparado', 'entregado')),
+      total INTEGER NOT NULL CHECK (total >= 0),
+      creado_en TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS pedido_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      pedido_id INTEGER NOT NULL REFERENCES pedidos(id) ON DELETE CASCADE,
+      producto_id INTEGER NOT NULL REFERENCES productos(id),
+      cantidad INTEGER NOT NULL CHECK (cantidad > 0),
+      precio_unitario INTEGER NOT NULL CHECK (precio_unitario >= 0),
+      UNIQUE (pedido_id, producto_id)
     );
   `);
 
