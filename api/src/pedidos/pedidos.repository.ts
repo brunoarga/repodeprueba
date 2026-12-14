@@ -64,7 +64,11 @@ export function crearPedidoTransaccional(
       }
     }
 
-    const resumen = calcularResumenPedido(entrada.items, productosPorId);
+    const resumen = calcularResumenPedido(
+      entrada.items,
+      productosPorId,
+      entrada.cooperativaId,
+    );
 
     const stmtInsertPedido = db.prepare(`
       INSERT INTO pedidos (cooperativa_id, cliente_nombre, cliente_contacto, estado, total)

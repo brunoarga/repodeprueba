@@ -115,4 +115,34 @@ describe('POST /pedidos (integración)', () => {
       .get() as { total: number };
     expect(cantidadPedidos.total).toBe(0);
   });
+
+  it('rechaza con 403 cuando un pedido intenta incluir un producto de otra cooperativa y no descuenta su stock', async () => {
+    const res = await request(app)
+      .post('/pedidos')
+      .send({
+        cooperativaId: 1,
+        clienteNombre: 'Ana Gómez',
+        clienteContacto: 'ana@ejemplo.com',
+        items: [{ productoId: 4, cantidad: 2 }], // producto 4 pertenece a cooperativa 2
+      });
+
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ error: expect.any(String) });
+
+    const stockOtraCoop = db
+      .prepare('SELECT stock FROM productos WHERE id = ?')
+      .get(4) as { stock: number };
+    expect(stockOtraCoop.stock).toBe(6);
+  });
+
+  it('devuelve 400 en JSON con { error } y sin stack trace ante un JSON malformado', async () => {
+    const res = await request(app)
+      .post('/pedidos')
+      .set('Content-Type', 'application/json')
+      .send('{ "cooperativaId": ');
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: expect.any(String) });
+    expect(res.text).not.toContain('SyntaxError');
+  });
 });

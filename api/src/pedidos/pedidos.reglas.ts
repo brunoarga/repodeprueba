@@ -50,6 +50,7 @@ export function validarStockDisponible(
 export function calcularResumenPedido(
   itemsSolicitados: ItemPedidoEntrada[],
   productosPorId: ReadonlyMap<number, ProductoParaPedido>,
+  cooperativaId?: number,
 ): ResumenPedidoCalculado {
   if (itemsSolicitados.length === 0) {
     throw new ErrorPedido(400, 'El pedido debe incluir al menos un ítem.');
@@ -75,6 +76,16 @@ export function calcularResumenPedido(
     const producto = productosPorId.get(item.productoId);
     if (!producto) {
       throw new ErrorPedido(404, `El producto con id ${item.productoId} no existe.`);
+    }
+
+    if (
+      cooperativaId !== undefined &&
+      producto.cooperativaId !== cooperativaId
+    ) {
+      throw new ErrorPedido(
+        403,
+        `El producto con id ${item.productoId} no pertenece a la cooperativa indicada.`,
+      );
     }
 
     validarStockDisponible(producto.nombre, producto.stock, item.cantidad);
