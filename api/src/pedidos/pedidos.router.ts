@@ -12,6 +12,15 @@ import {
   type PedidoRespuesta,
 } from './pedidos.types.js';
 
+const LIMITES_PEDIDO = {
+  NOMBRE_MIN: 2,
+  NOMBRE_MAX: 120,
+  CONTACTO_MIN: 3,
+  CONTACTO_MAX: 150,
+  ITEMS_MIN: 1,
+  ITEMS_MAX: 50,
+} as const;
+
 function esObjeto(valor: unknown): valor is Record<string, unknown> {
   return typeof valor === 'object' && valor !== null && !Array.isArray(valor);
 }
@@ -20,53 +29,46 @@ function esEnteroPositivo(valor: unknown): valor is number {
   return typeof valor === 'number' && Number.isSafeInteger(valor) && valor >= 1;
 }
 
-function validarCrearPedidoBody(body: unknown): CrearPedidoEntrada {
-  if (!esObjeto(body)) {
-    throw new ErrorPedido(400, 'El cuerpo de la solicitud es obligatorio.');
-  }
-
-  const { cooperativaId, clienteNombre, clienteContacto, items } = body;
-
-  if (!esEnteroPositivo(cooperativaId)) {
+function validarTextoEnRango(
+  valor: unknown,
+  campo: string,
+  min: number,
+  max: number,
+): string {
+  if (typeof valor !== 'string') {
     throw new ErrorPedido(
       400,
-      'El campo cooperativaId debe ser un entero positivo.',
+      `El campo ${campo} es obligatorio y debe tener entre ${min} y ${max} caracteres.`,
     );
   }
+  const limpio = valor.trim();
+  if (limpio.length < min || limpio.length > max) {
+    throw new ErrorPedido(
+      400,
+      `El campo ${campo} es obligatorio y debe tener entre ${min} y ${max} caracteres.`,
+    );
+  }
+  return limpio;
+}
 
+function validarItemsPedido(items: unknown): ItemPedidoEntrada[] {
   if (
-    typeof clienteNombre !== 'string' ||
-    clienteNombre.trim().length < 2 ||
-    clienteNombre.trim().length > 120
+    !Array.isArray(items) ||
+    items.length < LIMITES_PEDIDO.ITEMS_MIN ||
+    items.length > LIMITES_PEDIDO.ITEMS_MAX
   ) {
     throw new ErrorPedido(
       400,
-      'El campo clienteNombre es obligatorio y debe tener entre 2 y 120 caracteres.',
+      `El pedido debe incluir entre ${LIMITES_PEDIDO.ITEMS_MIN} y ${LIMITES_PEDIDO.ITEMS_MAX} ítems.`,
     );
   }
 
-  if (
-    typeof clienteContacto !== 'string' ||
-    clienteContacto.trim().length < 3 ||
-    clienteContacto.trim().length > 150
-  ) {
-    throw new ErrorPedido(
-      400,
-      'El campo clienteContacto es obligatorio y debe tener entre 3 y 150 caracteres.',
-    );
-  }
-
-  if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
-    throw new ErrorPedido(
-      400,
-      'El pedido debe incluir entre 1 y 50 ítems.',
-    );
-  }
-
-  const itemsValidados: ItemPedidoEntrada[] = [];
-  for (const item of items) {
+  return items.map((item) => {
     if (!esObjeto(item)) {
-      throw new ErrorPedido(400, 'Cada ítem del pedido debe ser un objeto válido.');
+      throw new ErrorPedido(
+        400,
+        'Cada ítem del pedido debe ser un objeto válido.',
+      );
     }
     if (!esEnteroPositivo(item.productoId)) {
       throw new ErrorPedido(
@@ -80,17 +82,44 @@ function validarCrearPedidoBody(body: unknown): CrearPedidoEntrada {
         'La cantidad de cada ítem debe ser un entero positivo.',
       );
     }
-    itemsValidados.push({
+    return {
       productoId: item.productoId,
       cantidad: item.cantidad,
-    });
+    };
+  });
+}
+
+function validarCrearPedidoBody(body: unknown): CrearPedidoEntrada {
+  if (!esObjeto(body)) {
+    throw new ErrorPedido(400, 'El cuerpo de la solicitud es obligatorio.');
   }
 
+  if (!esEnteroPositivo(body.cooperativaId)) {
+    throw new ErrorPedido(
+      400,
+      'El campo cooperativaId debe ser un entero positivo.',
+    );
+  }
+
+  const clienteNombre = validarTextoEnRango(
+    body.clienteNombre,
+    'clienteNombre',
+    LIMITES_PEDIDO.NOMBRE_MIN,
+    LIMITES_PEDIDO.NOMBRE_MAX,
+  );
+  const clienteContacto = validarTextoEnRango(
+    body.clienteContacto,
+    'clienteContacto',
+    LIMITES_PEDIDO.CONTACTO_MIN,
+    LIMITES_PEDIDO.CONTACTO_MAX,
+  );
+  const items = validarItemsPedido(body.items);
+
   return {
-    cooperativaId,
-    clienteNombre: clienteNombre.trim(),
-    clienteContacto: clienteContacto.trim(),
-    items: itemsValidados,
+    cooperativaId: body.cooperativaId,
+    clienteNombre,
+    clienteContacto,
+    items,
   };
 }
 
@@ -119,7 +148,9 @@ export function crearPedidosRouter(db: DatabaseSync): Router {
     (req: Request, res: Response<PedidoRespuesta | ErrorApi>): void => {
       const rawId = req.params.id;
       if (typeof rawId !== 'string' || !/^[1-9]\d*$/.test(rawId)) {
-        res.status(400).json({ error: 'El parámetro id debe ser un entero positivo.' });
+        res
+          .status(400)
+          .json({ error: 'El parámetro id debe ser un entero positivo.' });
         return;
       }
 
