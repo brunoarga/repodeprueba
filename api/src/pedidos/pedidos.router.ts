@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ErrorApi } from '../productos/productos.types.js';
+import { parsearEnteroPositivo } from '../validacion.js';
 import {
   crearPedidoTransaccional,
   obtenerPedidoPorId,
@@ -146,15 +147,15 @@ export function crearPedidosRouter(db: DatabaseSync): Router {
   router.get(
     '/:id',
     (req: Request, res: Response<PedidoRespuesta | ErrorApi>): void => {
-      const rawId = req.params.id;
-      if (typeof rawId !== 'string' || !/^[1-9]\d*$/.test(rawId)) {
+      const pedidoId = parsearEnteroPositivo(req.params.id);
+      if (pedidoId === null) {
         res
           .status(400)
           .json({ error: 'El parámetro id debe ser un entero positivo.' });
         return;
       }
 
-      const pedido = obtenerPedidoPorId(db, Number(rawId));
+      const pedido = obtenerPedidoPorId(db, pedidoId);
       if (!pedido) {
         res.status(404).json({ error: 'No se encontró el pedido solicitado.' });
         return;

@@ -1,20 +1,11 @@
 import { Router, type Request, type Response } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
+import { parsearEnteroPositivo } from '../validacion.js';
 import {
   listarProductosPorCooperativa,
   PRODUCTOS_POR_PAGINA,
 } from './productos.repository.js';
 import type { ErrorApi, RespuestaProductos } from './productos.types.js';
-
-const ENTERO_POSITIVO_REGEX = /^[1-9]\d*$/;
-
-function parsearEnteroPositivo(valor: unknown): number | null {
-  if (typeof valor !== 'string' || !ENTERO_POSITIVO_REGEX.test(valor.trim())) {
-    return null;
-  }
-  const numero = Number(valor.trim());
-  return Number.isSafeInteger(numero) && numero >= 1 ? numero : null;
-}
 
 /**
  * Crea el router de productos.
