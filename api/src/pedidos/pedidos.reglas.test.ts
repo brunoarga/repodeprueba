@@ -9,7 +9,7 @@ import { ErrorPedido, type ProductoParaPedido } from './pedidos.types.js';
 describe('Reglas de negocio · Stock de pedidos (casos borde)', () => {
   it('permite comprar exactamente el stock disponible (límite superior exacto)', () => {
     const restante = validarStockDisponible('Miel de monte 1kg', 5, 5);
-    expect(restante).toBe(999);
+    expect(restante).toBe(0);
   });
 
   it('rechaza con 409 cuando la cantidad supera el stock disponible por 1 unidad', () => {
