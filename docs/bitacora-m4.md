@@ -27,7 +27,7 @@
 | Números mágicos (`2`, `120`, `3`, `150`, `1`, `50`) y función larga `validarCrearPedidoBody` con múltiples responsabilidades → extraídos `LIMITES_PEDIDO`, `validarTextoEnRango` y `validarItemsPedido` | `api/src/pedidos/pedidos.router.ts` | `34ca4bd` |
 | Código duplicado de validación de enteros positivos (`/^[1-9]\d*$/`) repetido entre routers → unificado en helper compartido `parsearEnteroPositivo` | `api/src/validacion.ts`, `api/src/productos/productos.router.ts`, `api/src/pedidos/pedidos.router.ts` | `c6f1e45` |
 
-## Code review (PR: [PEGAR LINK DEL PR])
+## Code review (PR: https://github.com/brunoarga/repodeprueba/pull/1)
 *(Referencia auditada en el repositorio: PR #1 `cbeb32f` — `Merge pull request #1 from brunoarga/prueba` y módulo de catálogo `b26cbaa` en `api/src/productos/` y `web/src/catalogo/`).*
 
 | Comentario de la IA | Veredicto | Motivo |
