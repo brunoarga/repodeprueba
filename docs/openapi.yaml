@@ -1,0 +1,298 @@
+openapi: 3.0.3
+info:
+  title: Feria Andina · API REST
+  version: 0.2.0
+  description: >-
+    Especificación OpenAPI 3.0.3 sincronizada con las rutas implementadas en
+    api/src/ (catálogo de productos y gestión inicial de pedidos con validación
+    atómica de stock y control de pertenencia por cooperativa).
+servers:
+  - url: http://localhost:3001
+    description: Servidor local de desarrollo (npm --prefix api run dev)
+
+tags:
+  - name: Productos
+    description: Consulta paginada del catálogo público de productos por cooperativa
+  - name: Pedidos
+    description: Creación transaccional y consulta de pedidos
+
+paths:
+  /api/productos:
+    get:
+      tags: [Productos]
+      summary: Listar productos de una cooperativa (alias /productos)
+      description: >-
+        Devuelve los productos de la cooperativa indicada paginados de a 20
+        registros (ORDER BY id ASC), proyectando únicamente columnas públicas
+        (id, nombre, precio, stock).
+      parameters:
+        - name: cooperativaId
+          in: query
+          required: true
+          description: Identificador entero positivo de la cooperativa (>= 1).
+          schema:
+            type: integer
+            minimum: 1
+            example: 1
+        - name: pagina
+          in: query
+          required: false
+          description: Número de página entero positivo (por defecto 1).
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+            example: 1
+      responses:
+        '200':
+          description: Página de productos obtenida correctamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RespuestaProductos'
+        '400':
+          description: Parámetro cooperativaId faltante o parámetro inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorApi'
+              example:
+                error: El parámetro cooperativaId es obligatorio.
+
+  /api/pedidos:
+    post:
+      tags: [Pedidos]
+      summary: Crear un pedido validando stock y pertenencia por cooperativa (alias /pedidos)
+      description: >-
+        Crea un pedido en estado inicial "recibido" dentro de una transacción
+        SQLite (BEGIN IMMEDIATE / COMMIT / ROLLBACK). Verifica que todos los
+        productos existan, pertenezcan a la cooperativaId indicada (403) y
+        cuenten con stock suficiente (409), descontando stock de forma atómica.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CrearPedidoEntrada'
+      responses:
+        '201':
+          description: Pedido creado correctamente y stock descontado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PedidoRespuesta'
+        '400':
+          description: Body inválido, JSON malformado, campos fuera de rango o productoId duplicado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorApi'
+              example:
+                error: El pedido debe incluir entre 1 y 50 ítems.
+        '403':
+          description: Intento de incluir un producto perteneciente a otra cooperativa (OWASP A01:2025)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorApi'
+              example:
+                error: El producto con id 4 no pertenece a la cooperativa indicada.
+        '404':
+          description: Algún productoId solicitado no existe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorApi'
+              example:
+                error: El producto con id 999 no existe.
+        '409':
+          description: Stock insuficiente para alguno de los productos solicitados (se hace rollback)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorApi'
+              example:
+                error: 'Stock insuficiente para "Miel de monte 1kg" (disponible: 2, solicitado: 5).'
+        '500':
+          description: Error interno del servidor (sin exponer stack trace)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorApi'
+
+  /api/pedidos/{id}:
+    get:
+      tags: [Pedidos]
+      summary: Consultar un pedido por ID (alias /pedidos/{id})
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Identificador entero positivo del pedido (>= 1).
+          schema:
+            type: integer
+            minimum: 1
+            example: 1
+      responses:
+        '200':
+          description: Pedido encontrado con sus ítems
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PedidoRespuesta'
+        '400':
+          description: El parámetro id no es un entero positivo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorApi'
+              example:
+                error: El parámetro id debe ser un entero positivo.
+        '404':
+          description: No existe un pedido con el id indicado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorApi'
+              example:
+                error: No se encontró el pedido solicitado.
+
+components:
+  schemas:
+    ProductoPublico:
+      type: object
+      required: [id, nombre, precio, stock]
+      properties:
+        id:
+          type: integer
+          example: 1
+        nombre:
+          type: string
+          example: Yerba mate orgánica 500g
+        precio:
+          type: integer
+          description: Precio unitario entero en pesos argentinos (ARS)
+          example: 4500
+        stock:
+          type: integer
+          minimum: 0
+          example: 18
+
+    RespuestaProductos:
+      type: object
+      required: [productos, pagina, porPagina]
+      properties:
+        productos:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductoPublico'
+        pagina:
+          type: integer
+          minimum: 1
+          example: 1
+        porPagina:
+          type: integer
+          example: 20
+
+    ItemPedidoEntrada:
+      type: object
+      required: [productoId, cantidad]
+      properties:
+        productoId:
+          type: integer
+          minimum: 1
+          example: 1
+        cantidad:
+          type: integer
+          minimum: 1
+          example: 2
+
+    CrearPedidoEntrada:
+      type: object
+      required: [cooperativaId, clienteNombre, clienteContacto, items]
+      properties:
+        cooperativaId:
+          type: integer
+          minimum: 1
+          example: 1
+        clienteNombre:
+          type: string
+          minLength: 2
+          maxLength: 120
+          example: María López
+        clienteContacto:
+          type: string
+          minLength: 3
+          maxLength: 150
+          example: maria@ejemplo.com
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/ItemPedidoEntrada'
+
+    EstadoPedido:
+      type: string
+      enum: [recibido, preparado, entregado]
+
+    ItemPedidoRespuesta:
+      type: object
+      required: [productoId, nombreProducto, cantidad, precioUnitario, subtotal]
+      properties:
+        productoId:
+          type: integer
+          example: 1
+        nombreProducto:
+          type: string
+          example: Yerba mate orgánica 500g
+        cantidad:
+          type: integer
+          minimum: 1
+          example: 2
+        precioUnitario:
+          type: integer
+          minimum: 0
+          example: 4500
+        subtotal:
+          type: integer
+          minimum: 0
+          example: 9000
+
+    PedidoRespuesta:
+      type: object
+      required: [id, cooperativaId, clienteNombre, clienteContacto, estado, total, creadoEn, items]
+      properties:
+        id:
+          type: integer
+          example: 1
+        cooperativaId:
+          type: integer
+          example: 1
+        clienteNombre:
+          type: string
+          example: María López
+        clienteContacto:
+          type: string
+          example: maria@ejemplo.com
+        estado:
+          $ref: '#/components/schemas/EstadoPedido'
+        total:
+          type: integer
+          minimum: 0
+          example: 27900
+        creadoEn:
+          type: string
+          example: '2026-12-14 22:10:00'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ItemPedidoRespuesta'
+
+    ErrorApi:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          example: El cuerpo de la solicitud no es un JSON válido.
